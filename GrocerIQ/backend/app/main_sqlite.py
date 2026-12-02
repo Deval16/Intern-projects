@@ -162,38 +162,44 @@ def recommend_user(uid:int,strategy:str,limit:int):
         return result[:limit],"Recommendations use only observed prior purchase history."
 
 def recommend_basket(product_ids:list[int],strategy:str,limit:int):
-    if not product_ids:return popularity_fallback(set(),limit),"Basket is empty; showing popular products."
+    """Recommend cross-aisle basket complements from observed co-purchase rules.
+
+    Content similarity and popularity are intentionally excluded here: those
+    strategies tend to suggest another variant of the selected product rather
+    than a useful basket complement (for example, more spaghetti instead of sauce).
+    """
+    if not product_ids:return [],"Add a product to your basket to see complementary suggestions."
     with db() as con:
         unknown=[pid for pid in product_ids if get_product(pid,con) is None]
         if unknown:raise HTTPException(status_code=404,detail=f"Unknown product IDs: {unknown[:10]}")
-        excluded=set(product_ids); scores=defaultdict(float); reasons=defaultdict(set)
-        for pid in product_ids:
-            seed=get_product(pid,con)
-            if strategy in ("association_rules","hybrid"):
-                for candidate,confidence,lift,_support,_count in neighbors(con,"association_rules",pid,25):
-                    if candidate not in excluded:
-                        scores[candidate]+=confidence*min(lift,5.0)
-                        reasons[candidate].add(f"Frequently bought with {seed['product_name']}")
-            if strategy in ("collaborative_filtering","hybrid"):
-                for candidate,sim in neighbors(con,"cf_neighbors",pid,35):
-                    if candidate not in excluded:
-                        scores[candidate]+=sim; reasons[candidate].add("Co-purchased across customer histories")
-            if strategy in ("content_based","hybrid"):
-                for candidate,sim in neighbors(con,"content_neighbors",pid,15):
-                    if candidate not in excluded:
-                        scores[candidate]+=sim*(0.5 if strategy=="hybrid" else 1.0)
-                        reasons[candidate].add(f"Similar to {seed['product_name']}")
-        if strategy=="hybrid":
-            maximum=max(scores.values(),default=1.0)
-            if maximum>0:scores=defaultdict(float,{p:s/maximum for p,s in scores.items()})
-            for rank,pid in enumerate(POPULAR_IDS[:500]):
-                if pid not in excluded:scores[pid]+=0.05/(rank+1)
+        excluded=set(product_ids)
+        seed_products={pid:get_product(pid,con) for pid in product_ids}
+        seed_aisles={int(item["aisle_id"]) for item in seed_products.values() if item}
+        scores=defaultdict(float); reasons=defaultdict(set)
+        for pid,seed in seed_products.items():
+            if not seed: continue
+            # Read a wider candidate set so cross-aisle complements aren't crowded
+            # out by same-aisle substitutes at the top of the association ranking.
+            for candidate,confidence,lift,support,pair_count in neighbors(con,"association_rules",pid,100):
+                if candidate in excluded: continue
+                item=get_product(candidate,con)
+                if not item: continue
+                # Same-aisle products are alternatives, not basket complements.
+                if int(item["aisle_id"]) in seed_aisles: continue
+                # Prefer reliable pairs with both meaningful lift and observed count.
+                score=confidence*min(lift,5.0)*math.log1p(max(pair_count,1))
+                scores[candidate]+=score
+                reasons[candidate].add(
+                    f"Bought together with {seed['product_name']} in {pair_count:,} observed baskets"
+                )
         ranked=sorted(scores.items(),key=lambda x:(-x[1],x[0]))
-        result=[(p,s,"; ".join(sorted(reasons[p])) or "Historical basket signal") for p,s in ranked[:limit]]
-        if len(result)<limit:
-            already={p for p,_,_ in result}
-            result.extend(popularity_fallback(excluded|already,limit-len(result)))
-        return result[:limit],"Complementary products are inferred from historical co-purchase patterns, not live inventory."
+        result=[(pid,score,"; ".join(sorted(reasons[pid]))) for pid,score in ranked[:limit]]
+        note=("Ranked by historical cross-aisle co-purchase patterns. Similar products in the same aisle are filtered out; "
+              "this is not live inventory or a guarantee of availability.")
+        if not result:
+            note=("No strong cross-aisle co-purchase matches were found for this basket in the observed transaction sample. "
+                  "Try adding another product; no unrelated popular items have been substituted.")
+        return result,note
 
 @app.get("/")
 def root():return {"name":"GrocerIQ Recommendation API","version":app.version,"docs":"/docs","health":"/health"}
