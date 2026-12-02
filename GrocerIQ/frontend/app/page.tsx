@@ -139,6 +139,11 @@ export default function HomePage() {
   const [globalSearch, setGlobalSearch] = useState('');
   const [basket, setBasket] = useState<Product[]>([]);
   const [basketRecs, setBasketRecs] = useState<Product[]>([]);
+  const [basketReady, setBasketReady] = useState(false);
+  const [basketLoading, setBasketLoading] = useState(false);
+  const [basketError, setBasketError] = useState('');
+  const [basketNote, setBasketNote] = useState('');
+  const [basketRetry, setBasketRetry] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -165,6 +170,71 @@ export default function HomePage() {
     return () => { live = false; };
   }, [get]);
 
+  // Keep the guest basket between visits on this browser.
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('groceriq-basket-v1');
+      if (saved) {
+        const parsed: unknown = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setBasket(parsed.filter((item): item is Product =>
+            Boolean(item && typeof item === 'object' &&
+              Number.isInteger((item as Product).product_id) &&
+              typeof (item as Product).product_name === 'string')
+          ));
+        }
+      }
+    } catch {
+      window.localStorage.removeItem('groceriq-basket-v1');
+    }
+    setBasketReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (basketReady) window.localStorage.setItem('groceriq-basket-v1', JSON.stringify(basket));
+  }, [basket, basketReady]);
+
+  // Recommendations refresh automatically whenever the basket changes.
+  useEffect(() => {
+    let live = true;
+    if (!basketReady) return;
+    if (basket.length === 0) {
+      setBasketRecs([]);
+      setBasketNote('');
+      setBasketError('');
+      setBasketLoading(false);
+      return;
+    }
+    setBasketLoading(true);
+    setBasketError('');
+    fetch(`${API}/recommendations/basket`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify({
+        product_ids: basket.map(product => product.product_id),
+        strategy: 'hybrid',
+        limit: 8
+      })
+    }).then(async response => {
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || `Recommendation API returned ${response.status}`);
+      return data;
+    }).then(data => {
+      if (!live) return;
+      setBasketRecs(data.items || []);
+      setBasketNote(data.note || 'Suggestions are based on historical grocery baskets.');
+    }).catch((err: unknown) => {
+      if (!live) return;
+      console.error('Basket recommendation request failed:', err);
+      setBasketError(err instanceof Error ? err.message : 'Suggestions could not be generated.');
+      setBasketRecs([]);
+    }).finally(() => {
+      if (live) setBasketLoading(false);
+    });
+    return () => { live = false; };
+  }, [basket, basketReady, basketRetry]);
+
   const loadRecommendations = useCallback(async (uid = userId, model = strategy) => {
     if (!uid) return;
     setBusy(true); setError('');
@@ -186,22 +256,38 @@ export default function HomePage() {
 
   const showToast = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 2400); };
   const addToBasket = (product: Product) => {
-    setBasket(current => current.some(p => p.product_id === product.product_id) ? current : [...current, product]);
+    if (basket.some(item => item.product_id === product.product_id)) {
+      showToast(`${product.product_name} is already in your basket`);
+      return;
+    }
+    setBasket(current => current.some(item => item.product_id === product.product_id) ? current : [...current, product]);
     showToast(`${product.product_name} added to basket`);
   };
-  const removeFromBasket = (id: number) => setBasket(current => current.filter(p => p.product_id !== id));
+  const removeFromBasket = (id: number) => {
+    const removed = basket.find(product => product.product_id === id);
+    setBasket(current => current.filter(product => product.product_id !== id));
+    if (removed) showToast(`${removed.product_name} removed from basket`);
+  };
+  const addAllBasketRecommendations = () => {
+    const existing = new Set(basket.map(product => product.product_id));
+    const additions = basketRecs.filter(product => !existing.has(product.product_id));
+    if (!additions.length) {
+      showToast('All suggestions are already in your basket');
+      return;
+    }
+    setBasket(current => {
+      const ids = new Set(current.map(product => product.product_id));
+      return [...current, ...additions.filter(product => !ids.has(product.product_id))];
+    });
+    showToast(`Added ${additions.length} suggestions to your basket`);
+  };
   const sendFeedback = async (product: Product, action: 'like'|'dislike') => {
     try {
       await fetch(`${API}/feedback`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ user_id: userId ? Number(userId) : null, product_id: product.product_id, action }) });
       showToast('Feedback saved');
     } catch { showToast('Feedback could not be saved'); }
   };
-  const getBasketRecommendations = async () => {
-    setBusy(true);
-    try { const r = await fetch(`${API}/recommendations/basket`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({product_ids:basket.map(p=>p.product_id),strategy:'hybrid',limit:10}) }); if (!r.ok) throw new Error(); const d=await r.json(); setBasketRecs(d.items||[]); }
-    catch { setError('Basket recommendations could not be generated.'); }
-    finally { setBusy(false); }
-  };
+
 
   const activeTitle = ({overview:'Overview', personalized:'For you', basket:'Smart basket', catalog:'Product catalogue', models:'Model evaluation'} as Record<Section,string>)[section];
   const selectedMetric = models.find(m => m.model === overview?.selected_model);
@@ -273,10 +359,92 @@ export default function HomePage() {
         </>}
 
         {section === 'basket' && <>
-          <div className="basket-layout"><div className="panel-card basket-card"><div className="card-heading"><div><h3>Your virtual grocery basket</h3><p>Build a basket to discover complementary items</p></div><span className="basket-count">{basket.length} ITEMS</span></div>
-              {basket.length === 0 ? <div className="empty-state"><div className="empty-icon"><ShoppingCart size={26}/></div><h3>Your basket is empty</h3><p>Search the catalogue and add products to unlock basket-based recommendations.</p><button className="primary-button" onClick={()=>setSection('catalog')}>Explore products</button></div> : <><div className="basket-items">{basket.map(p=><div className="basket-item" key={p.product_id}><div className="mini-product-icon"><Package size={17}/></div><div className="basket-product"><b>{p.product_name}</b><small>{p.aisle} · {p.department}</small></div><button className="icon-button" onClick={()=>removeFromBasket(p.product_id)}><X size={16}/></button></div>)}</div><button className="primary-button full" onClick={getBasketRecommendations} disabled={busy}><Sparkles size={16}/> Find complementary groceries</button></>}
-            </div><div className="panel-card basket-summary"><h3>Basket intelligence</h3><p>Recommendations use observed historical co-purchase patterns.</p><div className="summary-line"><span>Selected products</span><b>{basket.length}</b></div><div className="summary-line"><span>Recommendation engine</span><b>Hybrid</b></div><div className="summary-line"><span>Historical signal</span><b>Association + CF</b></div><div className="basket-disclaimer">No product prices, live stock levels or checkout transactions are represented.</div></div></div>
-          {basketRecs.length > 0 && <><div className="section-row spaced"><div><h2>Recommended for this basket</h2><p>Products frequently connected to the items you selected</p></div></div><div className="product-grid">{basketRecs.map(p=><ProductCard key={p.product_id} product={p} onAdd={addToBasket} onFeedback={sendFeedback}/>)}</div></>}
+          <div className="complete-basket-hero">
+            <div>
+              <span className="complete-basket-kicker"><Sparkles size={13}/> SMART BASKET ASSISTANT</span>
+              <h2>Complete your basket<span>.</span></h2>
+              <p>Add groceries and GrocerIQ will find products that shoppers often bought alongside them.</p>
+            </div>
+            <div className="complete-basket-count">
+              <ShoppingBag size={19}/>
+              <strong>{basket.length}</strong>
+              <small>products selected</small>
+            </div>
+          </div>
+
+          <div className="basket-layout complete-basket-layout">
+            <div className="panel-card basket-card complete-basket-card">
+              <div className="card-heading">
+                <div><h3>Your basket</h3><p>{basket.length ? 'Your selected groceries. Suggestions update when this changes.' : 'Start with a product you need today.'}</p></div>
+                <span className="basket-count">{basket.length} PRODUCTS</span>
+              </div>
+              {basket.length === 0 ? <div className="empty-state complete-basket-empty">
+                <div className="empty-icon"><ShoppingCart size={26}/></div>
+                <h3>Your basket is ready to fill</h3>
+                <p>Search the catalogue or start with a popular grocery. Your basket is saved in this browser.</p>
+                <button className="primary-button" onClick={()=>setSection('catalog')}><Search size={14}/> Find groceries</button>
+              </div> : <>
+                <div className="basket-items complete-basket-items">
+                  {basket.map(product => {
+                    const image = getProductImage(product);
+                    const initials = product.product_name.split(' ').slice(0,2).map(word=>word[0]).join('').toUpperCase();
+                    const tint = ['mint','peach','lavender','sand'][Math.abs(product.product_id)%4];
+                    return <div className="basket-item complete-basket-item" key={product.product_id}>
+                      <div className={"basket-item-photo " + tint}>
+                        <span>{initials}</span>
+                        {image && <img src={image} alt={product.product_name} loading="lazy" onError={event=>{event.currentTarget.style.display='none';}}/>}
+                      </div>
+                      <div className="basket-product">
+                        <b>{product.product_name}</b>
+                        <small>{product.aisle} · {product.department}</small>
+                        <span>Added to your shopping basket</span>
+                      </div>
+                      <button className="remove-basket-button" onClick={()=>removeFromBasket(product.product_id)} aria-label={"Remove "+product.product_name}><X size={16}/></button>
+                    </div>;
+                  })}
+                </div>
+                <div className="basket-card-footer">
+                  <button className="subtle-button" onClick={()=>setSection('catalog')}><Plus size={13}/> Add more groceries</button>
+                  <button className="text-link" onClick={()=>{setBasket([]);showToast('Basket cleared');}}>Clear basket</button>
+                </div>
+              </>}
+            </div>
+
+            <aside className="panel-card basket-summary complete-basket-summary">
+              <div className="complete-summary-heading"><span className="complete-summary-icon"><Sparkles size={17}/></span><div><h3>Basket intelligence</h3><p>Live from your selected products</p></div></div>
+              <div className="complete-summary-total"><strong>{basket.length}</strong><span>unique products in your basket</span></div>
+              <div className="summary-line"><span>Departments covered</span><b>{new Set(basket.map(product=>product.department)).size}</b></div>
+              <div className="summary-line"><span>Complementary ideas</span><b>{basketLoading ? 'Finding…' : basketRecs.length}</b></div>
+              <div className="summary-line"><span>Recommendation model</span><b>Hybrid</b></div>
+              <div className="basket-signal-box">
+                <div><Check size={14}/><span>Association rules</span></div>
+                <div><Check size={14}/><span>Collaborative filtering</span></div>
+                <div><Check size={14}/><span>Product similarity</span></div>
+              </div>
+              <div className="basket-disclaimer">Suggestions use observed historical co-purchase patterns. Prices, stock and checkout are not part of this dataset.</div>
+            </aside>
+          </div>
+
+          <div className="complete-recommendations-heading">
+            <div>
+              <span className="complete-basket-kicker"><Sparkles size={13}/> PERSONALIZED BASKET IDEAS</span>
+              <h2>{basket.length ? 'Complete your basket' : 'Popular groceries to get started'}</h2>
+              <p>{basket.length ? 'Frequently bought alongside the products you selected.' : 'Add a product first to unlock recommendations tailored to your basket.'}</p>
+            </div>
+            <div className="complete-recommendation-actions">
+              {basket.length > 0 && <button className="subtle-button" onClick={()=>setBasketRetry(value=>value+1)} disabled={basketLoading}><Activity size={13}/> Refresh</button>}
+              {basket.length > 0 && basketRecs.length > 0 && <button className="primary-button" onClick={addAllBasketRecommendations}><Plus size={14}/> Add all {basketRecs.length}</button>}
+            </div>
+          </div>
+
+          {basketNote && basket.length > 0 && <div className="basket-data-note"><Sparkles size={14}/><span>{basketNote}</span></div>}
+
+          {basket.length === 0 ? <div className="product-grid complete-basket-starters">
+              {popular.slice(0,4).map(product=><ProductCard key={product.product_id} product={product} onAdd={addToBasket} onFeedback={sendFeedback}/>)}
+            </div> : basketLoading ? <div className="basket-recommendation-loading"><Loader2 className="spin" size={19}/><div><b>Finding groceries that go together…</b><span>Comparing your basket with historical shopping patterns.</span></div></div>
+            : basketError ? <div className="basket-recommendation-error"><div><b>We couldn't complete your basket suggestions.</b><span>{basketError}</span></div><button className="subtle-button" onClick={()=>setBasketRetry(value=>value+1)}>Try again</button></div>
+            : basketRecs.length > 0 ? <div className="product-grid">{basketRecs.map(product=><ProductCard key={product.product_id} product={product} onAdd={addToBasket} onFeedback={sendFeedback}/>)}</div>
+            : <div className="basket-recommendation-empty"><Check size={18}/><div><b>Your basket looks covered.</b><span>We couldn't find additional strong product matches. Try adding another item to explore more combinations.</span></div></div>}
         </>}
 
         {section === 'catalog' && <>
