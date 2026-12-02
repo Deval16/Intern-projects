@@ -25,7 +25,8 @@ type Overview = {
 };
 type Section = 'overview' | 'personalized' | 'basket' | 'catalog' | 'models';
 
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const API_VALUE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const API = /^https?:\\/\\//i.test(API_VALUE) ? API_VALUE.replace(/\\/$/, '') : `https://${API_VALUE}`;
 const moneyless = (n?: number) => n == null ? '—' : n.toLocaleString('en-IN');
 const label = (s: string) => s.replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
 
