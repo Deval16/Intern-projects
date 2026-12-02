@@ -16,3 +16,10 @@
 .global-search-submit:hover{background:#1d4f3d}
 @media(max-width:1000px){.global-search{width:min(330px,34vw)}.date-label{display:none}}
 @media(max-width:620px){.topbar{height:auto;min-height:55px;padding:10px 13px;flex-wrap:wrap;gap:9px}.breadcrumb{font-size:11px}.global-search{order:3;width:100%;flex:0 0 100%;height:42px}.topbar-right{margin-left:auto}}
+
+/* Category-matched grocery photography */
+.product-art{isolation:isolate}
+.product-art>span.product-art-fallback{position:relative;z-index:0}
+.product-art>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:1;display:block}
+.product-art>small{z-index:2;background:rgba(255,255,255,.84);backdrop-filter:blur(5px);padding:4px 7px;border-radius:5px;max-width:calc(100% - 16px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.product-card.compact .product-art>small{font-size:7px}
