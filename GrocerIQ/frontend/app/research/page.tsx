@@ -28,37 +28,65 @@ type Section = 'overview' | 'personalized' | 'basket' | 'catalog' | 'models';
 const API = 'https://groceriq-api-deval16-hr4b.onrender.com';
 
 const PRODUCT_IMAGES = {
-  "eggs": "https://images.unsplash.com/photo-1660224286794-fc173fa9295c?auto=format&fit=crop&w=900&q=80",
-  "milk": "https://images.unsplash.com/photo-1639151082235-406d8eb262b9?auto=format&fit=crop&w=900&q=80",
-  "juice": "https://images.unsplash.com/photo-1600271886742-f049cd451bba?auto=format&fit=crop&w=900&q=80",
-  "bread": "https://images.unsplash.com/photo-1691862331504-827800118165?auto=format&fit=crop&w=900&q=80",
-  "banana": "https://images.unsplash.com/photo-1745488791982-92e422ca5290?auto=format&fit=crop&w=900&q=80",
-  "apple": "https://images.unsplash.com/photo-1567306226416-28f0efdc88ce?auto=format&fit=crop&w=900&q=80",
-  "vegetables": "https://images.unsplash.com/photo-1768729341107-4ec2a7807a70?auto=format&fit=crop&w=900&q=80",
-  "chicken": "https://images.unsplash.com/photo-1682991136736-a2b44623eeba?auto=format&fit=crop&w=900&q=80",
-  "coffee": "https://images.unsplash.com/photo-1633275513781-a04cf6d1454d?auto=format&fit=crop&w=900&q=80"
+  eggs: "https://images.unsplash.com/photo-1660224286794-fc173fa9295c?auto=format&fit=crop&w=900&q=80",
+  milk: "https://images.unsplash.com/photo-1639151082235-406d8eb262b9?auto=format&fit=crop&w=900&q=80",
+  juice: "https://images.unsplash.com/photo-1600271886742-f049cd451bba?auto=format&fit=crop&w=900&q=80",
+  bread: "https://images.unsplash.com/photo-1691862331504-827800118165?auto=format&fit=crop&w=900&q=80",
+  banana: "https://images.unsplash.com/photo-1745488791982-92e422ca5290?auto=format&fit=crop&w=900&q=80",
+  apple: "https://images.unsplash.com/photo-1567306226416-28f0efdc88ce?auto=format&fit=crop&w=900&q=80",
+  chicken: "https://images.unsplash.com/photo-1682991136736-a2b44623eeba?auto=format&fit=crop&w=900&q=80",
+  coffee: "https://images.unsplash.com/photo-1633275513781-a04cf6d1454d?auto=format&fit=crop&w=900&q=80",
+  kale: "https://www.instacart.com/image-server/548x548/filters%3Afill%28FFFFFF%2Ctrue%29%3Aformat%28jpg%29/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_f5866898-4202-432b-bf3c-9148baed62b9.jpg",
+  asparagus: "https://storage.googleapis.com/images-prs-prd-c7e7986.prs.prd.v8.commerce.mi9cloud.com/product-images/zoom/00000000040808_1",
+  tomatoes: "https://samrudhseeds.com/lovable-uploads/hybrid-tomato-seeds-india-samrudh.webp",
+  onions: "https://static.wixstatic.com/media/d01f35_3881e1cc981343b8824985d0e29db756~mv2.png/v1/fill/w_1254%2Ch_1254%2Cal_c%2Cq_90%2Cenc_avif%2Cquality_auto/d01f35_3881e1cc981343b8824985d0e29db756~mv2.png",
+  mushrooms: "https://palmyraorders.com/cdn/shop/files/mushroom-button-white-pkt-250g.jpg?v=1755773218&width=1214",
+  spinach: "https://images.aldi-now.ch/2000x2000px/295105_703455-CH-de_ch-FR01_2000x2000.jpg",
+  lettuce: "https://st.bigc-cs.com/cdn-cgi/image/format%3Dwebp%2Cquality%3D90/public/media/catalog/product/05/02/0213405/0213405_1-20260403150927-.jpg",
+  peppers: "https://images.unsplash.com/photo-1739860818911-7234c0b5f12a?auto=format&fit=crop&fm=jpg&ixlib=rb-4.1.0&q=60&w=1200",
+  carrots: "https://static1.chronodrive.com/img/PM/Z/0/59/0Z_122659.jpg",
+  potatoes: "https://d2lnr5mha7bycj.cloudfront.net/product-image/file/large_d7616479-64a9-4e67-b37a-0cc8c316613f.png",
+  cucumbers: "https://gb.static.quickcommerce.org/products/7784b3f3-de9c-45a4-8917-633a3c623735.png",
+  zucchini: "https://prod-waitrose.azureedge.net/media/images/04.03_Waitrose_July_Corg105_RT.2e16d0ba.fill-1500x1500.jpg",
+  oranges: "https://s.alicdn.com/@sc04/kf/A2185d5923d45428f8c15182959a6f56bA.jpg_640x640.jpg",
+  grapes: "https://rumisupermarket.com.au/cdn/shop/files/Grapes-Red-500g.jpg?v=1724731118&width=488"
 } as const;
 
 function getProductImage(product: Product): string | undefined {
   const name = product.product_name.toLowerCase();
   const category = (product.aisle + " " + product.department).toLowerCase();
-  const text = name + " " + category;
-  // Match specific product names before broad aisle or department labels.
-  if (/\beggs?\b/.test(name) || /egg aisle/.test(category)) return PRODUCT_IMAGES.eggs;
-  if (/orange juice|\bjuice\b|lemonade|smoothie|soft drink|beverage/.test(name)) return PRODUCT_IMAGES.juice;
-  if (/\bmilk\b|yogurt|curd|buttermilk|cream|butter|dairy/.test(text)) return PRODUCT_IMAGES.milk;
+
+  // Match the actual product name first. Never use a generic "produce" photo
+  // for unrelated vegetables such as kale, asparagus, tomatoes and onions.
+  if (/orange juice|\bjuice\b|lemonade|smoothie/.test(name)) return PRODUCT_IMAGES.juice;
+  if (/\beggs?\b/.test(name) || /\beggs?\b/.test(category)) return PRODUCT_IMAGES.eggs;
+  if (/\bkale\b|collard greens?/.test(name)) return PRODUCT_IMAGES.kale;
+  if (/\basparagus\b/.test(name)) return PRODUCT_IMAGES.asparagus;
+  if (/\btomatoes?\b/.test(name)) return PRODUCT_IMAGES.tomatoes;
+  if (/\b(red onions?|onions?|shallots?)\b/.test(name)) return PRODUCT_IMAGES.onions;
+  if (/\b(mushrooms?|cremini|portobello)\b/.test(name)) return PRODUCT_IMAGES.mushrooms;
+  if (/\bspinach\b/.test(name)) return PRODUCT_IMAGES.spinach;
+  if (/\b(lettuce|romaine|iceberg)\b/.test(name)) return PRODUCT_IMAGES.lettuce;
+  if (/\b(bell peppers?|capsicum|peppers?)\b/.test(name)) return PRODUCT_IMAGES.peppers;
+  if (/\bcarrots?\b/.test(name)) return PRODUCT_IMAGES.carrots;
+  if (/\b(sweet potatoes?|potatoes?|yams?)\b/.test(name)) return PRODUCT_IMAGES.potatoes;
+  if (/\bcucumbers?\b/.test(name)) return PRODUCT_IMAGES.cucumbers;
+  if (/\b(zucchini|courgette)\b/.test(name)) return PRODUCT_IMAGES.zucchini;
+  if (/\b(oranges?|mandarins?|tangerines?)\b/.test(name)) return PRODUCT_IMAGES.oranges;
+  if (/\bgrapes?\b/.test(name)) return PRODUCT_IMAGES.grapes;
+  if (/\bmilk\b|yogurt|curd|buttermilk|cream|butter/.test(name)) return PRODUCT_IMAGES.milk;
   if (/\bcoffee\b|espresso|latte|coffee beans/.test(name)) return PRODUCT_IMAGES.coffee;
-  if (/\b(chicken|poultry|turkey|meat|beef|pork)\b/.test(text)) return PRODUCT_IMAGES.chicken;
-  if (/\b(bread|bagel|baguette|bun|toast|bakery|rolls?)\b/.test(text)) return PRODUCT_IMAGES.bread;
+  if (/\b(chicken|poultry|turkey|meat|beef|pork)\b/.test(name)) return PRODUCT_IMAGES.chicken;
+  if (/\b(bread|bagel|baguette|bun|toast|rolls?)\b/.test(name)) return PRODUCT_IMAGES.bread;
   if (/\b(banana|plantain)\b/.test(name)) return PRODUCT_IMAGES.banana;
   if (/\b(apple|apples|pear|pears)\b/.test(name)) return PRODUCT_IMAGES.apple;
-  if (/\b(vegetable|vegetables|tomato|tomatoes|potato|potatoes|onion|onions|carrot|carrots|broccoli|spinach|lettuce|cucumber|pepper)\b/.test(text)) return PRODUCT_IMAGES.vegetables;
-  if (/\b(fruit|produce|fresh fruits)\b/.test(category)) return PRODUCT_IMAGES.apple;
+
+  // Keep broad aisle fallbacks only for categories where the visual is still
+  // representative. Unknown produce intentionally uses the initials fallback.
   if (/\bdairy\b/.test(category)) return PRODUCT_IMAGES.milk;
   if (/\bbakery\b/.test(category)) return PRODUCT_IMAGES.bread;
   if (/\b(meat|poultry)\b/.test(category)) return PRODUCT_IMAGES.chicken;
   if (/\b(beverages|juice)\b/.test(category)) return PRODUCT_IMAGES.juice;
-  if (/\b(produce|vegetables)\b/.test(category)) return PRODUCT_IMAGES.vegetables;
   return undefined;
 }
 const moneyless = (n?: number) => n == null ? '—' : n.toLocaleString('en-IN');
