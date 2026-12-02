@@ -32,8 +32,9 @@ const PRODUCT_IMAGES = {
   milk: "https://images.unsplash.com/photo-1639151082235-406d8eb262b9?auto=format&fit=crop&w=900&q=80",
   juice: "https://images.unsplash.com/photo-1600271886742-f049cd451bba?auto=format&fit=crop&w=900&q=80",
   bread: "https://images.unsplash.com/photo-1691862331504-827800118165?auto=format&fit=crop&w=900&q=80",
-  banana: "https://images.unsplash.com/photo-1745488791982-92e422ca5290?auto=format&fit=crop&w=900&q=80",
+  banana: "https://images.pexels.com/photos/4399936/pexels-photo-4399936.jpeg?cs=srgb&dl=pexels-enginakyurt-4399936.jpg&fm=jpg",
   apple: "https://images.unsplash.com/photo-1567306226416-28f0efdc88ce?auto=format&fit=crop&w=900&q=80",
+  strawberries: "https://afamilycdn.com/150157425591193600/2023/4/30/3-16828388837911566136405.jpg",
   chicken: "https://images.unsplash.com/photo-1682991136736-a2b44623eeba?auto=format&fit=crop&w=900&q=80",
   coffee: "https://images.unsplash.com/photo-1633275513781-a04cf6d1454d?auto=format&fit=crop&w=900&q=80",
   kale: "https://www.instacart.com/image-server/548x548/filters%3Afill%28FFFFFF%2Ctrue%29%3Aformat%28jpg%29/d2lnr5mha7bycj.cloudfront.net/product-image/file/large_f5866898-4202-432b-bf3c-9148baed62b9.jpg",
@@ -41,7 +42,7 @@ const PRODUCT_IMAGES = {
   tomatoes: "https://samrudhseeds.com/lovable-uploads/hybrid-tomato-seeds-india-samrudh.webp",
   onions: "https://static.wixstatic.com/media/d01f35_3881e1cc981343b8824985d0e29db756~mv2.png/v1/fill/w_1254%2Ch_1254%2Cal_c%2Cq_90%2Cenc_avif%2Cquality_auto/d01f35_3881e1cc981343b8824985d0e29db756~mv2.png",
   mushrooms: "https://palmyraorders.com/cdn/shop/files/mushroom-button-white-pkt-250g.jpg?v=1755773218&width=1214",
-  spinach: "https://images.aldi-now.ch/2000x2000px/295105_703455-CH-de_ch-FR01_2000x2000.jpg",
+  spinach: "https://snapcalorie-webflow-website.s3.us-east-2.amazonaws.com/media/food_pics_v2/medium/baby_spinat.jpg",
   lettuce: "https://st.bigc-cs.com/cdn-cgi/image/format%3Dwebp%2Cquality%3D90/public/media/catalog/product/05/02/0213405/0213405_1-20260403150927-.jpg",
   peppers: "https://images.unsplash.com/photo-1739860818911-7234c0b5f12a?auto=format&fit=crop&fm=jpg&ixlib=rb-4.1.0&q=60&w=1200",
   carrots: "https://static1.chronodrive.com/img/PM/Z/0/59/0Z_122659.jpg",
@@ -65,6 +66,7 @@ function getProductImage(product: Product): string | undefined {
   if (/\btomatoes?\b/.test(name)) return PRODUCT_IMAGES.tomatoes;
   if (/\b(red onions?|onions?|shallots?)\b/.test(name)) return PRODUCT_IMAGES.onions;
   if (/\b(mushrooms?|cremini|portobello)\b/.test(name)) return PRODUCT_IMAGES.mushrooms;
+  if (/\bstrawberries?\b/.test(name)) return PRODUCT_IMAGES.strawberries;
   if (/\bspinach\b/.test(name)) return PRODUCT_IMAGES.spinach;
   if (/\b(lettuce|romaine|iceberg)\b/.test(name)) return PRODUCT_IMAGES.lettuce;
   if (/\b(bell peppers?|capsicum|peppers?)\b/.test(name)) return PRODUCT_IMAGES.peppers;
@@ -78,7 +80,7 @@ function getProductImage(product: Product): string | undefined {
   if (/\bcoffee\b|espresso|latte|coffee beans/.test(name)) return PRODUCT_IMAGES.coffee;
   if (/\b(chicken|poultry|turkey|meat|beef|pork)\b/.test(name)) return PRODUCT_IMAGES.chicken;
   if (/\b(bread|bagel|baguette|bun|toast|rolls?)\b/.test(name)) return PRODUCT_IMAGES.bread;
-  if (/\b(banana|plantain)\b/.test(name)) return PRODUCT_IMAGES.banana;
+  if (/\b(bananas?|plantains?)\b/.test(name)) return PRODUCT_IMAGES.banana;
   if (/\b(apple|apples|pear|pears)\b/.test(name)) return PRODUCT_IMAGES.apple;
 
   // Keep broad aisle fallbacks only for categories where the visual is still
