@@ -213,7 +213,7 @@ export default function HomePage() {
       cache: 'no-store',
       body: JSON.stringify({
         product_ids: basket.map(product => product.product_id),
-        strategy: 'hybrid',
+        strategy: 'association_rules',
         limit: 8
       })
     }).then(async response => {
@@ -415,11 +415,11 @@ export default function HomePage() {
               <div className="complete-summary-total"><strong>{basket.length}</strong><span>unique products in your basket</span></div>
               <div className="summary-line"><span>Departments covered</span><b>{new Set(basket.map(product=>product.department)).size}</b></div>
               <div className="summary-line"><span>Complementary ideas</span><b>{basketLoading ? 'Finding…' : basketRecs.length}</b></div>
-              <div className="summary-line"><span>Recommendation model</span><b>Hybrid</b></div>
+              <div className="summary-line"><span>Recommendation model</span><b>Co-purchase rules</b></div>
               <div className="basket-signal-box">
-                <div><Check size={14}/><span>Association rules</span></div>
-                <div><Check size={14}/><span>Collaborative filtering</span></div>
-                <div><Check size={14}/><span>Product similarity</span></div>
+                <div><Check size={14}/><span>Observed co-purchase patterns</span></div>
+                <div><Check size={14}/><span>Cross-aisle complements only</span></div>
+                <div><Check size={14}/><span>Same-aisle alternatives filtered</span></div>
               </div>
               <div className="basket-disclaimer">Suggestions use observed historical co-purchase patterns. Prices, stock and checkout are not part of this dataset.</div>
             </aside>
