@@ -25,10 +25,7 @@ type Overview = {
 };
 type Section = 'overview' | 'personalized' | 'basket' | 'catalog' | 'models';
 
-const API_VALUE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-const API = API_VALUE.startsWith('http://') || API_VALUE.startsWith('https://')
-  ? API_VALUE.replace(/\/$/, '')
-  : `https://${API_VALUE}`;
+const API = 'https://groceriq-api-deval16-hr4b.onrender.com';
 const moneyless = (n?: number) => n == null ? '—' : n.toLocaleString('en-IN');
 const label = (s: string) => s.replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
 
@@ -77,7 +74,7 @@ export default function HomePage() {
 
   const get = useCallback(async (path: string) => {
     const r = await fetch(`${API}${path}`, { cache: 'no-store' });
-    if (!r.ok) throw new Error(`API error ${r.status}`);
+    if (!r.ok) throw new Error(`${path}: API error ${r.status}`);
     return r.json();
   }, []);
 
@@ -89,7 +86,11 @@ export default function HomePage() {
         setOverview(o); setModels(m.results || []); setPipelineTrainingSeconds(m.training_seconds ?? null); setPopular(p.items || []); setUsers(u.items || []);
         const first = u.items?.[0]?.user_id;
         if (first) setUserId(String(first));
-      }).catch(() => live && setError('Cannot connect to the recommendation API. Start the backend or check NEXT_PUBLIC_API_URL.'));
+      }).catch((err: unknown) => {
+        if (!live) return;
+        console.error('GrocerIQ API bootstrap failed:', err);
+        setError(err instanceof Error ? `API request failed: ${err.message}` : 'API request failed for an unknown reason.');
+      });
     return () => { live = false; };
   }, [get]);
 
