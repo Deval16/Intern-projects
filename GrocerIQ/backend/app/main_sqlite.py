@@ -162,13 +162,13 @@ def recommend_user(uid:int,strategy:str,limit:int):
         return result[:limit],"Recommendations use only observed prior purchase history."
 
 def recommend_basket(product_ids:list[int],strategy:str,limit:int):
-    from math import log1p
     """Recommend cross-aisle basket complements from observed co-purchase rules.
 
     Content similarity and popularity are intentionally excluded here: those
     strategies tend to suggest another variant of the selected product rather
     than a useful basket complement (for example, more spaghetti instead of sauce).
     """
+    from math import log1p
     if not product_ids:return [],"Add a product to your basket to see complementary suggestions."
     with db() as con:
         unknown=[pid for pid in product_ids if get_product(pid,con) is None]
