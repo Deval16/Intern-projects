@@ -1,0 +1,25 @@
+GROCERIQ — START HERE
+
+1. Extract the project bundle or clone the GitHub repository.
+2. Download the Instacart Market Basket Analysis CSV files from Kaggle.
+3. Put the six files in backend/data/raw/:
+   orders.csv
+   order_products__prior.csv
+   order_products__train.csv
+   products.csv
+   aisles.csv
+   departments.csv
+4. Open a terminal in backend/ and create a Python 3.11 virtual environment.
+5. Install dependencies: pip install -r requirements-dev.txt
+6. Train: python train.py --max-eval-users 800
+7. Start API: uvicorn app.main:app --reload --port 8000
+8. In another terminal, enter frontend/, run npm install, copy .env.example to .env.local, and run npm run dev.
+9. Frontend: http://localhost:3000
+10. API docs: http://localhost:8000/docs
+
+Windows users can use start-backend.bat and start-frontend.bat from the repository root after steps 2–5.
+
+IMPORTANT DATA NOTE:
+The supplied prior purchases CSV is incomplete relative to the orders table. The trained metadata records this coverage gap. Do not describe customers missing from the provided prior file as definitely new users.
+
+The GitHub source repository intentionally excludes raw CSVs and generated artifacts. These must be populated locally before starting the API. The separate complete project bundle includes the supplied source data and trained artifacts.
