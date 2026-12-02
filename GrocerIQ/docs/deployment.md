@@ -1,116 +1,61 @@
-# Deployment handoff — Vercel + Amazon ECS Express Mode (not Render)
+# Deploy GrocerIQ — Render frontend + backend
 
-This repository contains deployment templates. No live cloud resources or public URLs are claimed until the cloud setup has been completed and live endpoints have been checked.
+The repository's root `render.yaml` defines two free Render services:
 
-## Important AWS service change
+- **FastAPI backend:** Python web service in Singapore.
+- **Frontend:** static export from Next.js, served via Render's global CDN.
 
-AWS App Runner stopped accepting new customers on April 30, 2026. This project uses Amazon ECS Express Mode instead. ECS Express Mode provisions the ECS/Fargate service, load balancer, HTTPS endpoint, scaling and monitoring around a container image. AWS does not add a separate ECS Express Mode service fee, but the underlying Fargate, Application Load Balancer, CloudWatch and data-transfer resources are billable. Review the AWS Pricing Calculator and set an AWS Budget before creating resources.
+The frontend reads the backend hostname through a Render `fromService` reference, so the API base URL is not hardcoded to a potentially unavailable subdomain. CORS is open for this public demo API (credentials are disabled and no login/session cookie is used).
 
-References:
-- https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html
-- https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-overview.html
+## What happens during the backend build
 
-## 1. Prepare the model artifacts locally
+1. Installs the API runtime and separate ML training dependencies.
+2. Downloads the five non-prior CSV files from the public Instacart mirror on Hugging Face.
+3. Streams the first 1,048,561 data rows from the mirror's prior-items CSV. This matches the number of data rows in the supplied `order_products__prior.csv` (header excluded), rather than downloading the complete 578 MB prior file.
+4. Uses the genuine transaction and product rows to run the same training pipeline against the available subset.
+5. Evaluates the five recommendation strategies on a deterministic sample of 800 eligible users.
+6. Converts the generated model lookup artifacts to an indexed SQLite inference store.
+7. Deletes the raw CSV files and intermediate JSON/CSV artifacts from the build environment, leaving the SQLite model store for API inference.
+8. Starts FastAPI.
 
-The GitHub repository excludes raw Kaggle CSVs and generated model artefacts. The separate `GrocerIQ_github_ready.zip` archive contains the trained artefacts.
+No fabricated customer or transaction records are generated. The backend's selected model and recommendation data come from this training run. The HF repository lists the six Instacart CSVs and totals approximately 713 MB; this build downloads only the first 1,048,561 prior-item rows and the other five files unchanged. <https://huggingface.co/datasets/attik/Instacart-Market-Basket-Analysis/tree/main>
 
-1. Clone `https://github.com/Deval16/Intern-projects.git`.
-2. Extract `GrocerIQ_github_ready.zip` into a temporary folder.
-3. Copy the complete `GrocerIQ/backend/artifacts/` directory from the extracted archive into the cloned repository, replacing the partial placeholder files.
-4. Commit and push these generated artifacts to GitHub. They are approximately 37 MB in total; no individual generated file exceeds GitHub's standard 100 MB file-size limit.
-5. Do not copy `backend/data/raw/*.csv` to the GitHub repository. The raw `orders.csv` is larger than GitHub's 100 MB per-file limit.
+**Data provenance nuance:** the deployment rebuild downloads from the public HF mirror, not from the exact local file path uploaded to this conversation. The mirror metadata for the full `orders.csv` and train file matches the supplied files, and the prior file is truncated to the same row count; the exact byte-for-byte match of the truncated prior prefix has not been independently verified.
 
-After copying, verify that the backend artefacts include:
-- `association_rules.json`
-- `cf_neighbors.json`
-- `content_neighbors.json`
-- `popular.json`
-- `product_catalog.json`
-- `user_history.json`
-- `metadata.json`
-- `model_evaluation.csv`
+## Create the Render Blueprint
 
-The Dockerfile copies `backend/artifacts/` into the backend image, so these files must exist in the cloned repository before the backend image is built.
+1. Sign in at https://dashboard.render.com.
+2. Connect the GitHub account that owns `Deval16/Intern-projects` and grant Render access to the private repository.
+3. Choose **New → Blueprint**.
+4. Select `Deval16/Intern-projects`, branch `main`, and root `render.yaml`.
+5. Render plans one backend web service and one static frontend. Review the plan before applying it.
+6. Wait until both services report **Live**.
 
-## 2. Deploy the frontend on Vercel
+The build can take longer than a normal app deployment because it downloads the CSV subset, trains the models and creates the SQLite store.
 
-1. Sign in at https://vercel.com using the GitHub account that owns `Deval16/Intern-projects`.
-2. Import the private repository `Intern-projects`; grant Vercel access to that repository if prompted.
-3. Set the Root Directory to `GrocerIQ/frontend`.
-4. Use the Next.js framework preset and Node.js 22.
-5. Deploy once to obtain the public Vercel hostname. The app will not load recommendation data until its API environment variable is set.
-6. In Project Settings → Environment Variables, set `NEXT_PUBLIC_API_URL` to the backend HTTPS URL after ECS Express Mode is deployed.
-7. Redeploy the Vercel project after changing the environment variable.
+## Verify both services
 
-Vercel's Git integration supports importing a repository, selecting its root directory and setting environment variables: https://vercel.com/docs/git
+Use the actual service URLs in the Render dashboard. Expected URL names (Render may add a suffix if a name is unavailable):
 
-## 3. Deploy the backend on Amazon ECS Express Mode
+- Frontend: `https://groceriq-web-deval16.onrender.com`
+- Backend: `https://groceriq-api-deval16.onrender.com`
+- Swagger docs: `/docs`
+- Health: `/health`
 
-Prerequisites: an AWS account with billing enabled, AWS CLI v2, Docker Desktop, Terraform >= 1.5, an AWS region with ECS/Fargate support, and permission to create ECR, IAM, ECS Express Mode and related networking resources. The default project region is `ap-south-1`.
+Verify:
 
-First, open AWS Billing and create a budget alert. Then use a local terminal from the cloned repository:
+- Backend `/health` returns `status: ok`, `model_loaded: true`, 49,688 products and a non-zero user-history count.
+- `/models` returns five model evaluation rows and the selected model.
+- `/products?q=banana` returns matching real products.
+- `/users` returns eligible user IDs; personalized recommendations for one of them return real catalogue products.
+- `POST /recommendations/basket` returns complementary product suggestions for a valid product ID.
+- The frontend opens all five main pages: Overview, For You, Smart Basket, Product Catalogue and Model Evaluation.
 
-```bash
-cd GrocerIQ/infra/terraform
-terraform init
-terraform validate
-```
+## Free-tier behaviour and limitations
 
-Create the image registry and the two IAM roles first. Substitute the Vercel origin you received in step 2:
+- The API is on Render's free web service plan and may spin down after 15 minutes of inactivity; its first request after sleep can take about a minute to wake up.
+- Static frontend hosting remains available through Render's CDN.
+- Feedback writes to SQLite under `/tmp` and is not durable across restarts. This is demo-only; move feedback to managed PostgreSQL if permanent interaction history is needed.
+- No paid compute or database service is provisioned by this Blueprint.
 
-```bash
-terraform apply \
-  -target=aws_ecr_repository.backend \
-  -target=aws_iam_role.execution \
-  -target=aws_iam_role.infrastructure \
-  -target=aws_iam_role_policy_attachment.execution \
-  -target=aws_iam_role_policy_attachment.infrastructure \
-  -var='frontend_origin=https://YOUR-VERCEL-HOSTNAME'
-```
-
-Get the ECR repository URL:
-
-```bash
-terraform output -raw ecr_repository_url
-```
-
-Authenticate Docker, build the backend image from the repository root and push it. Replace the placeholders with the ECR URL and AWS region from your own AWS account:
-
-```bash
-aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin YOUR_ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com
-docker build --platform linux/amd64 -t YOUR_ECR_URL:latest ./GrocerIQ/backend
-docker push YOUR_ECR_URL:latest
-```
-
-Then create the ECS Express Mode service:
-
-```bash
-cd GrocerIQ/infra/terraform
-terraform apply -var='frontend_origin=https://YOUR-VERCEL-HOSTNAME'
-```
-
-Terraform outputs the public HTTPS backend URL and service ARN. Test:
-- `https://YOUR-BACKEND-URL/health`
-- `https://YOUR-BACKEND-URL/docs`
-
-The health endpoint must report `status: ok` and `model_loaded: true`.
-
-## 4. Connect Vercel to the backend
-
-In Vercel → Project → Settings → Environment Variables, set:
-
-```text
-NEXT_PUBLIC_API_URL=https://YOUR-BACKEND-URL
-```
-
-Redeploy the frontend. Verify the Overview, For You, Smart Basket, Product Catalogue and Model Evaluation screens through the public URL.
-
-## 5. Persistence warning
-
-The current feedback API uses SQLite under `/tmp`. This storage is ephemeral in a container and is not durable across replacement. Do not rely on feedback history being retained. Before treating the app as a production service, move feedback storage to managed PostgreSQL or another durable store. Managed databases add separate costs and are intentionally not provisioned by the default Terraform.
-
-## 6. Cost and cleanup
-
-ECS Express Mode itself has no additional service fee, but the underlying Fargate task, Application Load Balancer, CloudWatch logs/metrics and outbound data transfer are billable. One minimum running task is configured. Use the AWS Pricing Calculator for the selected region and create a budget alert before applying Terraform.
-
-To remove the deployment when finished, run `terraform destroy` from `GrocerIQ/infra/terraform` and confirm that the ECS service, load balancer and related resources have been removed. Delete the ECR repository separately only after you no longer need the image.
+The source data's prior-item file is a subset of all prior orders. The training metadata and UI disclose this 3.24% order coverage; users missing from the supplied history are not automatically classified as genuinely new.
