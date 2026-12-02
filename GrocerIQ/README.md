@@ -1,27 +1,32 @@
 # GrocerIQ — Grocery Recommendation System
 
-GrocerIQ is a full-stack grocery recommendation research application built from the six CSV files supplied for this project. It combines purchase-frequency ranking, basket association rules, item-item collaborative filtering, TF-IDF product similarity, and a hybrid recommendation strategy. The web interface uses Next.js + React; the API uses FastAPI.
+GrocerIQ is a full-stack grocery recommendation research application built from the Instacart Market Basket Analysis dataset. It combines popularity ranking, basket association rules, item-item collaborative filtering, TF-IDF content similarity and a hybrid strategy. The frontend is Next.js/React; the API is FastAPI.
 
-> **Data provenance and limitation:** the supplied `order_products__prior.csv` contains 1,048,561 purchase lines across 104,042 distinct orders. `orders.csv` lists 3,214,874 prior orders. The supplied prior-item file therefore covers about **3.24%** of prior orders listed in the orders table. The system uses only observed purchases. Customers absent from the observed prior-item file are not automatically classified as genuinely new.
+## Deployment
 
-## Features
+The root `render.yaml` defines a free Render backend service and static frontend. Render rebuilds the real recommendation models from the public Instacart mirror subset, stores the model lookup data in SQLite, and starts the FastAPI service. No paid service or Render database is provisioned.
 
-- Product catalogue enriched with aisle and department labels.
+Deployment instructions: [docs/deployment.md](docs/deployment.md).
+
+The deployment is not live until the Blueprint has been approved, both services show **Live**, the backend `/health` endpoint returns `status: ok`, and the frontend can retrieve product/recommendation data.
+
+## Recommendation capabilities
+
+- Product catalogue enriched with aisle and department names.
 - Popularity baseline based on observed purchase-line frequency.
-- Association rules reporting support, confidence and lift.
+- Association rules with support, confidence and lift.
 - Item-item collaborative filtering from shared customer histories.
-- Content similarity using TF-IDF and cosine similarity over product name, aisle and department.
-- Hybrid strategy combining recommendation signals.
-- Personalized recommendations for users represented in observed history.
+- Content similarity using TF-IDF over product name, aisle and department.
+- Hybrid recommendation ranking.
+- Personalized recommendations for users with observed history.
 - Basket-based complementary recommendations.
 - Similar-product lookup and product search.
-- Recommendation explanations using co-purchase and item-neighbour signals.
-- Feedback capture (like/dislike/basket actions) persisted locally in SQLite.
-- Analytics and model comparison using Precision@10, Recall@10, Hit Rate@10, NDCG@10, catalog coverage and department diversity.
+- Recommendation explanations and feedback capture.
+- Offline comparison with Precision@10, Recall@10, Hit Rate@10, NDCG@10, catalog coverage and department diversity.
 
-## Evaluation result
+## Offline model evaluation
 
-The training pipeline used a deterministic sample of 800 eligible users for next-basket evaluation. NDCG@10 is the selection metric.
+The documented evaluation is a deterministic next-basket sample of 800 eligible users, using NDCG@10 as the selection metric.
 
 | Model | Precision@10 | Recall@10 | Hit Rate@10 | NDCG@10 |
 |---|---:|---:|---:|---:|
@@ -31,64 +36,37 @@ The training pipeline used a deterministic sample of 800 eligible users for next
 | Content-based | 0.00388 | 0.00528 | 0.03250 | 0.00498 |
 | Hybrid | 0.02513 | 0.02305 | 0.20125 | 0.03123 |
 
-Collaborative filtering is selected, but its improvement over popularity is small (NDCG@10 +0.00099). Results are subset-specific and should not be represented as a full-dataset benchmark.
+Collaborative filtering is selected, but its improvement over popularity is modest (NDCG@10 +0.00099). These results apply to the supplied subset and are not a full Instacart benchmark.
 
-## Repository layout
+## Dataset coverage caveat
 
-```text
-GrocerIQ/
-├── backend/
-│   ├── app/main.py
-│   ├── tests/test_api.py
-│   ├── train.py
-│   ├── data/raw/            # place the six source CSVs here
-│   ├── artifacts/           # generated model lookup tables
-│   ├── requirements.txt
-│   └── Dockerfile
-├── frontend/
-│   ├── app/page.tsx
-│   ├── app/globals.css
-│   └── package.json
-├── docs/
-└── infra/terraform/
-```
+The supplied `order_products__prior.csv` contains 1,048,561 purchase rows, while `orders.csv` lists 3,214,874 prior orders. This is about **3.24% prior-order coverage**. The system uses only observed purchases; missing history is not treated as proof a customer is genuinely new.
+
+## Stack
+
+- Frontend: Next.js 16, React 19, TypeScript, responsive CSS.
+- Backend: FastAPI, Uvicorn, SQLite-backed inference store.
+- Training: pandas, NumPy, SciPy, scikit-learn.
+- Deployment: Render Blueprint (FastAPI web service + static frontend).
+
+The runtime API uses an indexed SQLite model store rather than loading all JSON model dictionaries and a TF-IDF matrix at startup. The local SQLite-backed API passed 12 integration tests and API smoke checks.
 
 ## Run locally
 
-1. Download the six files from the [Instacart Kaggle competition data page](https://www.kaggle.com/competitions/instacart-market-basket-analysis/data).
-2. Place them in `backend/data/raw/`: `orders.csv`, `order_products__prior.csv`, `order_products__train.csv`, `products.csv`, `aisles.csv`, `departments.csv`.
-3. Create a Python 3.11 virtual environment in `backend/`, then run:
+1. From `GrocerIQ/backend`, install runtime dependencies: `pip install -r requirements.txt`.
+2. If generated JSON/CSV artifacts are present, run `python build_artifact_store.py`. To retrain instead, place the six Kaggle CSVs in `backend/data/raw/`, run `pip install -r requirements-dev.txt`, then `python train.py --max-eval-users 800` followed by `python build_artifact_store.py`.
+3. Start the API: `uvicorn app.main:app --reload --port 8000`.
+4. In another terminal, run `cd GrocerIQ/frontend && npm install && npm run dev`.
 
-```bash
-pip install -r requirements-dev.txt
-python train.py --max-eval-users 800
-uvicorn app.main:app --reload --port 8000
-```
+Frontend: `http://localhost:3000`; API: `http://localhost:8000`; Swagger: `http://localhost:8000/docs`.
 
-4. In another terminal, run:
+## Scope and limitations
 
-```bash
-cd frontend
-npm install
-# Copy .env.example to .env.local
-npm run dev
-```
+- No prices, stock status, ratings, sales revenue, checkout or payment data is present in the source; none is invented.
+- No real account authentication is included.
+- Feedback is captured in SQLite but not used for online model updates; Render free filesystem storage is not durable.
+- No online learning, scheduled retraining, drift monitoring, production traffic telemetry or A/B testing is claimed.
+- Render rebuilds from the public HF mirror: it downloads five CSVs unchanged and streams the first 1,048,561 prior-item rows. The full orders/train file metadata matches the uploaded copies; byte-for-byte identity of the prior prefix has not been independently confirmed.
+- The Next.js production build has not yet been verified in Render; check build logs and the public site.
 
-Open the frontend at `http://localhost:3000`, API at `http://localhost:8000`, and Swagger at `http://localhost:8000/docs`.
-
-## Git tracking and project bundle
-
-This repository intentionally excludes raw CSVs and generated model JSON artifacts to keep source control manageable. After a fresh clone, follow the training steps above to create the files required by FastAPI. The complete project archive supplied separately contains the six uploaded CSVs and the pre-generated artifacts.
-
-## Implemented scope and limitations
-
-- No product prices, stock status, ratings, sales revenue, checkout or payment are present in the supplied data; none are invented.
-- The API does not include real account authentication.
-- Feedback is recorded in SQLite but is not automatically fed into online model training.
-- SQLite on ephemeral container storage is not durable across service replacement; use managed PostgreSQL before retaining deployed feedback.
-- There is no online learning, scheduled retraining, drift monitoring or production traffic telemetry.
-- The prior transaction history has incomplete coverage as described above.
-- The backend's 12 API integration tests passed locally. The Next.js production build could not be verified in the authoring environment because npm registry access was unavailable.
-- Vercel and AWS App Runner deployment configurations are supplied, but no public deployment is claimed until credentials and live health checks are completed.
-
-See `docs/project_report.md`, `docs/architecture.md`, `docs/model_card.md`, `docs/deployment.md`, `docs/test_results.md` and `docs/viva_questions.md`.
+See [project report](docs/project_report.md), [architecture](docs/architecture.md), [model card](docs/model_card.md), [deployment guide](docs/deployment.md), [test results](docs/test_results.md) and [50 viva questions](docs/viva_questions.md).
