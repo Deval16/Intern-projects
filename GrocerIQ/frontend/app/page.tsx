@@ -66,6 +66,7 @@ export default function HomePage() {
   const [userId, setUserId] = useState('');
   const [strategy, setStrategy] = useState('collaborative_filtering');
   const [query, setQuery] = useState('');
+  const [globalSearch, setGlobalSearch] = useState('');
   const [basket, setBasket] = useState<Product[]>([]);
   const [basketRecs, setBasketRecs] = useState<Product[]>([]);
   const [busy, setBusy] = useState(false);
@@ -155,7 +156,16 @@ export default function HomePage() {
     </aside>
 
     <section className="main-panel">
-      <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <b>{activeTitle}</b></div><div className="topbar-right"><span className="date-label"><Activity size={14}/> ML recommendation engine</span><div className="user-avatar">G</div></div></header>
+      <header className="topbar">
+        <div className="breadcrumb">Workspace <span>/</span> <b>{activeTitle}</b></div>
+        <form className="global-search" role="search" onSubmit={e=>{e.preventDefault();setQuery(globalSearch.trim());setSection('catalog');}}>
+          <Search size={17}/>
+          <input value={globalSearch} onChange={e=>setGlobalSearch(e.target.value)} placeholder="Search groceries (e.g. bread, milk, eggs)" aria-label="Search all groceries"/>
+          {globalSearch && <button className="global-search-clear" type="button" onClick={()=>setGlobalSearch('')} aria-label="Clear search"><X size={14}/></button>}
+          <button className="global-search-submit" type="submit">Search</button>
+        </form>
+        <div className="topbar-right"><span className="date-label"><Activity size={14}/> ML recommendation engine</span><div className="user-avatar">G</div></div>
+      </header>
       <div className="content-wrap">
         <div className="page-heading"><div><div className="eyebrow">GROCERY RECOMMENDATION PLATFORM</div><h1>{activeTitle}<span>.</span></h1><p>Purchase intelligence built from historical grocery baskets.</p></div>
           {section === 'personalized' && <div className="selector-wrap"><label>Customer profile</label><select value={userId} onChange={e=>setUserId(e.target.value)}><option value="">Select customer</option>{users.map(u=><option key={u.user_id} value={u.user_id}>Customer #{u.user_id} · {u.observed_products} products</option>)}</select></div>}
@@ -200,7 +210,7 @@ export default function HomePage() {
         </>}
 
         {section === 'catalog' && <>
-          <div className="catalog-toolbar"><div className="search-box"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search products, aisles or departments…"/><kbd>⌕</kbd></div><span>{results.length} results shown</span></div>
+          <div className="catalog-toolbar"><div className="search-box"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search groceries by name, aisle or department…"/><kbd>⌕</kbd></div><span>{results.length} results shown</span></div>
           {busy ? <div className="loading-state"><Loader2 className="spin"/>Searching catalogue…</div> : <div className="product-grid">{results.map(p=><ProductCard key={p.product_id} product={p} onAdd={addToBasket} onFeedback={sendFeedback}/>)}</div>}
         </>}
 
