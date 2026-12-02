@@ -139,7 +139,7 @@ def main(max_eval_users=MAX_EVAL_USERS):
         lift_ba = conf_ba / max(1e-12, item_order_count[a] / n_baskets)
         assoc[a].append((b, conf_ab, lift_ab, support, count))
         assoc[b].append((a, conf_ba, lift_ba, support, count))
-    assoc = {int(pid): [(int(q), float(c), float(l), float(s), int(n)) for q,c,l,s,n in sorted(rows, key=lambda z: (-z[2], -z[1], -z[4]))[:25]] for pid, rows in assoc.items()}
+    assoc = {int(pid): [(int(q), float(c), float(l), float(s), int(n)) for q,c,l,s,n in sorted(rows, key=lambda z: (-z[2], -z[1], -z[4]))[:100]] for pid, rows in assoc.items()}
 
     cf_items = [int(pid) for pid, _ in popular[:TOP_CF_PRODUCTS]]
     cf_item_set = set(cf_items)
