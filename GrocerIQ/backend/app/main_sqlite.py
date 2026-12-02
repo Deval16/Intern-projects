@@ -151,7 +151,7 @@ def recommend_user(uid:int,strategy:str,limit:int):
                         reasons[candidate].add(f"Similar to {seed['product_name'] if seed else 'a past purchase'}")
         if strategy=="hybrid":
             maximum=max(scores.values(),default=1.0)
-            if maximum>0:scores={p:s/maximum for p,s in scores.items()}
+            if maximum>0:scores=defaultdict(float,{p:s/maximum for p,s in scores.items()})
             for rank,pid in enumerate(POPULAR_IDS[:500]):
                 if pid not in excluded:scores[pid]+=0.10/(rank+1)
         ranked=sorted(((p,s) for p,s in scores.items() if p not in excluded),key=lambda x:(-x[1],x[0]))
@@ -185,7 +185,7 @@ def recommend_basket(product_ids:list[int],strategy:str,limit:int):
                         reasons[candidate].add(f"Similar to {seed['product_name']}")
         if strategy=="hybrid":
             maximum=max(scores.values(),default=1.0)
-            if maximum>0:scores={p:s/maximum for p,s in scores.items()}
+            if maximum>0:scores=defaultdict(float,{p:s/maximum for p,s in scores.items()})
             for rank,pid in enumerate(POPULAR_IDS[:500]):
                 if pid not in excluded:scores[pid]+=0.05/(rank+1)
         ranked=sorted(scores.items(),key=lambda x:(-x[1],x[0]))
