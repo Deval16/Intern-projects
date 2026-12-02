@@ -162,6 +162,7 @@ def recommend_user(uid:int,strategy:str,limit:int):
         return result[:limit],"Recommendations use only observed prior purchase history."
 
 def recommend_basket(product_ids:list[int],strategy:str,limit:int):
+    from math import log1p
     """Recommend cross-aisle basket complements from observed co-purchase rules.
 
     Content similarity and popularity are intentionally excluded here: those
@@ -187,7 +188,7 @@ def recommend_basket(product_ids:list[int],strategy:str,limit:int):
                 # Same-aisle products are alternatives, not basket complements.
                 if int(item["aisle_id"]) in seed_aisles: continue
                 # Prefer reliable pairs with both meaningful lift and observed count.
-                score=confidence*min(lift,5.0)*math.log1p(max(pair_count,1))
+                score=confidence*min(lift,5.0)*log1p(max(pair_count,1))
                 scores[candidate]+=score
                 reasons[candidate].add(
                     f"Bought together with {seed['product_name']} in {pair_count:,} observed baskets"
