@@ -5,7 +5,12 @@ services:
     plan: free
     region: singapore
     rootDir: GrocerIQ/backend
-    buildCommand: pip install --no-cache-dir -r requirements.txt && gzip -dc artifacts/artifact_store.sqlite3.gz > artifacts/artifact_store.sqlite3
+    buildCommand: >-
+      pip install --no-cache-dir -r requirements.txt -r requirements-train.txt &&
+      python bootstrap_hf_data.py --max-prior-rows 1048561 &&
+      python train.py --max-eval-users 800 &&
+      python build_artifact_store.py &&
+      rm -rf data/raw artifacts/*.json artifacts/*.csv
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
@@ -18,7 +23,7 @@ services:
       - key: APP_DB_PATH
         value: /tmp/groceriq-feedback.sqlite3
       - key: CORS_ORIGINS
-        value: https://groceriq-web-deval16.onrender.com
+        value: "*"
 
   - type: web
     name: groceriq-web-deval16
@@ -28,4 +33,7 @@ services:
     staticPublishPath: out
     envVars:
       - key: NEXT_PUBLIC_API_URL
-        value: https://groceriq-api-deval16.onrender.com
+        fromService:
+          type: web
+          name: groceriq-api-deval16
+          property: host
