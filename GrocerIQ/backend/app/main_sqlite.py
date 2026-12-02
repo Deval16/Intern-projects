@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from collections import defaultdict
 from pathlib import Path
 from typing import Literal
@@ -19,8 +20,13 @@ FEEDBACK_DB = Path(os.getenv("APP_DB_PATH", "/tmp/groceriq-feedback.sqlite3"))
 if not STORE_PATH.is_file():
     raise RuntimeError(f"Missing trained SQLite model store: {STORE_PATH}")
 
+@contextmanager
 def db():
-    return sqlite3.connect(f"file:{STORE_PATH.resolve()}?mode=ro", uri=True, timeout=20)
+    connection = sqlite3.connect(f"file:{STORE_PATH.resolve()}?mode=ro", uri=True, timeout=20)
+    try:
+        yield connection
+    finally:
+        connection.close()
 
 def load_metadata():
     with db() as con:
