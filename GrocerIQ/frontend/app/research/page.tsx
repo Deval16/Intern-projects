@@ -26,6 +26,41 @@ type Overview = {
 type Section = 'overview' | 'personalized' | 'basket' | 'catalog' | 'models';
 
 const API = 'https://groceriq-api-deval16-hr4b.onrender.com';
+
+const PRODUCT_IMAGES = {
+  "eggs": "https://images.unsplash.com/photo-1660224286794-fc173fa9295c?auto=format&fit=crop&w=900&q=80",
+  "milk": "https://images.unsplash.com/photo-1639151082235-406d8eb262b9?auto=format&fit=crop&w=900&q=80",
+  "juice": "https://images.unsplash.com/photo-1600271886742-f049cd451bba?auto=format&fit=crop&w=900&q=80",
+  "bread": "https://images.unsplash.com/photo-1691862331504-827800118165?auto=format&fit=crop&w=900&q=80",
+  "banana": "https://images.unsplash.com/photo-1745488791982-92e422ca5290?auto=format&fit=crop&w=900&q=80",
+  "apple": "https://images.unsplash.com/photo-1567306226416-28f0efdc88ce?auto=format&fit=crop&w=900&q=80",
+  "vegetables": "https://images.unsplash.com/photo-1768729341107-4ec2a7807a70?auto=format&fit=crop&w=900&q=80",
+  "chicken": "https://images.unsplash.com/photo-1682991136736-a2b44623eeba?auto=format&fit=crop&w=900&q=80",
+  "coffee": "https://images.unsplash.com/photo-1633275513781-a04cf6d1454d?auto=format&fit=crop&w=900&q=80"
+} as const;
+
+function getProductImage(product: Product): string | undefined {
+  const name = product.product_name.toLowerCase();
+  const category = (product.aisle + " " + product.department).toLowerCase();
+  const text = name + " " + category;
+  // Match specific product names before broad aisle or department labels.
+  if (/\beggs?\b/.test(name) || /egg aisle/.test(category)) return PRODUCT_IMAGES.eggs;
+  if (/orange juice|\bjuice\b|lemonade|smoothie|soft drink|beverage/.test(name)) return PRODUCT_IMAGES.juice;
+  if (/\bmilk\b|yogurt|curd|buttermilk|cream|butter|dairy/.test(text)) return PRODUCT_IMAGES.milk;
+  if (/\bcoffee\b|espresso|latte|coffee beans/.test(name)) return PRODUCT_IMAGES.coffee;
+  if (/\b(chicken|poultry|turkey|meat|beef|pork)\b/.test(text)) return PRODUCT_IMAGES.chicken;
+  if (/\b(bread|bagel|baguette|bun|toast|bakery|rolls?)\b/.test(text)) return PRODUCT_IMAGES.bread;
+  if (/\b(banana|plantain)\b/.test(name)) return PRODUCT_IMAGES.banana;
+  if (/\b(apple|apples|pear|pears)\b/.test(name)) return PRODUCT_IMAGES.apple;
+  if (/\b(vegetable|vegetables|tomato|tomatoes|potato|potatoes|onion|onions|carrot|carrots|broccoli|spinach|lettuce|cucumber|pepper)\b/.test(text)) return PRODUCT_IMAGES.vegetables;
+  if (/\b(fruit|produce|fresh fruits)\b/.test(category)) return PRODUCT_IMAGES.apple;
+  if (/\bdairy\b/.test(category)) return PRODUCT_IMAGES.milk;
+  if (/\bbakery\b/.test(category)) return PRODUCT_IMAGES.bread;
+  if (/\b(meat|poultry)\b/.test(category)) return PRODUCT_IMAGES.chicken;
+  if (/\b(beverages|juice)\b/.test(category)) return PRODUCT_IMAGES.juice;
+  if (/\b(produce|vegetables)\b/.test(category)) return PRODUCT_IMAGES.vegetables;
+  return undefined;
+}
 const moneyless = (n?: number) => n == null ? '—' : n.toLocaleString('en-IN');
 const label = (s: string) => s.replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
 
@@ -34,8 +69,13 @@ function ProductCard({ product, onAdd, onFeedback, compact = false }: {
 }) {
   const letters = product.product_name.split(' ').slice(0, 2).map(x => x[0]).join('').toUpperCase();
   const tint = ['mint', 'peach', 'lavender', 'sand'][Math.abs(product.product_id) % 4];
+  const image = getProductImage(product);
   return <article className={`product-card ${compact ? 'compact' : ''}`}>
-    <div className={`product-art ${tint}`}><span>{letters}</span><small>{product.department}</small></div>
+    <div className={"product-art " + tint}>
+      <span className="product-art-fallback">{letters}</span>
+      {image && <img src={image} alt={"Illustrative " + (product.department || "grocery") + " photo for " + product.product_name} loading="lazy" onError={event => { event.currentTarget.style.display = "none"; }} /> }
+      <small>{product.department}</small>
+    </div>
     <div className="product-info">
       <div className="product-overline">{product.aisle}</div>
       <h3>{product.product_name}</h3>
