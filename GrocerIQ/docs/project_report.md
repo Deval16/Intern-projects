@@ -52,7 +52,16 @@ Collaborative filtering is selected, with a modest NDCG@10 gain of 0.00099 over 
 The training script writes model lookup files under backend/artifacts. FastAPI loads these files once at startup and serves search, recommendation, analytics, explanation and feedback endpoints. Next.js/React provides the browser interface. SQLite stores local feedback; deployed SQLite is ephemeral and should be replaced with managed PostgreSQL for durable feedback.
 
 ## 8. Testing and deployment
-Twelve backend API integration tests passed locally with `python -m pytest -q`. The Next.js production build was not verified in the creation environment because npm registry access was unavailable. Docker, Vercel and AWS App Runner deployment configurations are provided. No public deployment is claimed until cloud account authorization and live URL verification occur.
+
+Twelve API integration tests passed locally after moving inference to an indexed SQLite store. The local API smoke tests exercised health, analytics, model comparison, product search, popular products, personalized recommendations, basket recommendations, product detail and explanations. The runtime process used approximately 127 MB maximum resident memory in the local smoke test.
+
+The frontend is configured for static export. A Next.js production build could not be run in the local authoring environment because package downloads were blocked by network/DNS restrictions. Render's build logs and the public static site must be checked before marking the frontend verified.
+
+The deployment target is a Render Blueprint at the repository root. It provisions a free FastAPI web service and static frontend. The backend build downloads the five non-prior CSVs from the public Instacart mirror, streams the first 1,048,561 prior-item data rows, runs training/evaluation, converts the lookup artifacts to SQLite, and starts FastAPI. The deployment uses real transaction records rather than generated or fabricated records.
+
+The public HF mirror metadata for orders.csv, train purchases and the catalogue corresponds to the uploaded files. The build truncates the mirror's prior-item CSV to the same number of rows as the provided file; exact byte-for-byte identity of that prefix has not been independently confirmed. The mirror's six-file tree is available at https://huggingface.co/datasets/attik/Instacart-Market-Basket-Analysis/tree/main.
+
+No public deployment is claimed until the Render workspace is selected, the proposed Blueprint plan is approved, both services report Live, and the actual public API/frontend URLs pass verification.
 
 ## 9. Limitations and future work
 Prior-history coverage is incomplete; evaluation is small; no online learning, A/B testing, user authentication, durable cloud feedback store or live monitoring has been implemented. Next steps are to obtain the complete prior transaction data, extend temporal evaluation, benchmark implicit ALS/LightFM, tune on validation data, migrate feedback to PostgreSQL and conduct an A/B test.
