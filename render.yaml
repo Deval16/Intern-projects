@@ -33,7 +33,4 @@ services:
     staticPublishPath: out
     envVars:
       - key: NEXT_PUBLIC_API_URL
-        fromService:
-          type: web
-          name: groceriq-api-deval16
-          property: host
+        value: https://groceriq-api-deval16.onrender.com
