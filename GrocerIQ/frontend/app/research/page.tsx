@@ -1,0 +1,221 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Activity, ArrowUpRight, BarChart3, Check, ChevronDown, CircleHelp, Clock,
+  Database, FlaskConical, Home, Leaf, Loader2, Package, Plus, Search,
+  ShoppingBag, ShoppingCart, Sparkles, Store, ThumbsDown, ThumbsUp, Users, X,
+} from 'lucide-react';
+
+type Product = {
+  product_id: number; product_name: string; aisle: string; department: string;
+  purchase_count?: number; score?: number; reason?: string;
+};
+type Metric = {
+  model: string; 'precision@10': number; 'recall@10': number; 'hit_rate@10': number;
+  'ndcg@10': number; catalog_coverage: number; avg_department_diversity: number;
+  evaluated_users: number; selected?: boolean; evaluation_seconds?: number; avg_inference_ms_per_user?: number;
+};
+type Overview = {
+  customers_in_observed_prior: number; products: number; prior_purchase_lines: number;
+  prior_orders_observed: number; orders_listed_prior: number; prior_order_coverage_pct: number;
+  train_users_total: number; train_users_with_observed_history: number; evaluation_users: number;
+  selected_model: string; primary_metric: string; training_seconds?: number; top_products: Product[];
+  department_purchase_counts: Record<string, number>; evaluation_limitations: string;
+};
+type Section = 'overview' | 'personalized' | 'basket' | 'catalog' | 'models';
+
+const API = 'https://groceriq-api-deval16-hr4b.onrender.com';
+const moneyless = (n?: number) => n == null ? '—' : n.toLocaleString('en-IN');
+const label = (s: string) => s.replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+function ProductCard({ product, onAdd, onFeedback, compact = false }: {
+  product: Product; onAdd: (p: Product) => void; onFeedback: (p: Product, action: 'like'|'dislike') => void; compact?: boolean;
+}) {
+  const letters = product.product_name.split(' ').slice(0, 2).map(x => x[0]).join('').toUpperCase();
+  const tint = ['mint', 'peach', 'lavender', 'sand'][Math.abs(product.product_id) % 4];
+  return <article className={`product-card ${compact ? 'compact' : ''}`}>
+    <div className={`product-art ${tint}`}><span>{letters}</span><small>{product.department}</small></div>
+    <div className="product-info">
+      <div className="product-overline">{product.aisle}</div>
+      <h3>{product.product_name}</h3>
+      <div className="product-meta"><span>{product.department}</span>{product.purchase_count != null && <span>{moneyless(product.purchase_count)} purchase lines</span>}</div>
+      {product.reason && <p className="reason"><Sparkles size={12}/>{product.reason}</p>}
+      <div className="product-actions">
+        <button className="add-button" onClick={() => onAdd(product)}><Plus size={15}/> Add to basket</button>
+        <button className="icon-button" title="Like recommendation" onClick={() => onFeedback(product, 'like')}><ThumbsUp size={15}/></button>
+        <button className="icon-button" title="Dislike recommendation" onClick={() => onFeedback(product, 'dislike')}><ThumbsDown size={15}/></button>
+      </div>
+    </div>
+  </article>;
+}
+
+function MetricCard({ labelText, value, note, icon: Icon }: { labelText: string; value: string; note: string; icon: any }) {
+  return <div className="metric-card"><div className="metric-top"><span>{labelText}</span><span className="metric-icon"><Icon size={17}/></span></div><strong>{value}</strong><small>{note}</small></div>;
+}
+
+export default function HomePage() {
+  const [section, setSection] = useState<Section>('overview');
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [models, setModels] = useState<Metric[]>([]);
+  const [pipelineTrainingSeconds, setPipelineTrainingSeconds] = useState<number | null>(null);
+  const [popular, setPopular] = useState<Product[]>([]);
+  const [recommendations, setRecommendations] = useState<Product[]>([]);
+  const [results, setResults] = useState<Product[]>([]);
+  const [users, setUsers] = useState<{user_id:number; observed_products:number}[]>([]);
+  const [userId, setUserId] = useState('');
+  const [strategy, setStrategy] = useState('collaborative_filtering');
+  const [query, setQuery] = useState('');
+  const [basket, setBasket] = useState<Product[]>([]);
+  const [basketRecs, setBasketRecs] = useState<Product[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [toast, setToast] = useState('');
+
+  const get = useCallback(async (path: string) => {
+    const r = await fetch(`${API}${path}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`${path}: API error ${r.status}`);
+    return r.json();
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([get('/analytics/overview'), get('/models'), get('/recommendations/popular?limit=12'), get('/users?limit=100')])
+      .then(([o, m, p, u]) => {
+        if (!live) return;
+        setOverview(o); setModels(m.results || []); setPipelineTrainingSeconds(m.training_seconds ?? null); setPopular(p.items || []); setUsers(u.items || []);
+        const first = u.items?.[0]?.user_id;
+        if (first) setUserId(String(first));
+      }).catch((err: unknown) => {
+        if (!live) return;
+        console.error('GrocerIQ API bootstrap failed:', err);
+        setError(err instanceof Error ? `API request failed: ${err.message}` : 'API request failed for an unknown reason.');
+      });
+    return () => { live = false; };
+  }, [get]);
+
+  const loadRecommendations = useCallback(async (uid = userId, model = strategy) => {
+    if (!uid) return;
+    setBusy(true); setError('');
+    try { const d = await get(`/recommendations/${uid}?strategy=${model}&limit=12`); setRecommendations(d.items || []); }
+    catch { setError('Could not load personalized recommendations. Check the customer ID and API status.'); }
+    finally { setBusy(false); }
+  }, [get, strategy, userId]);
+
+  useEffect(() => { if (userId) loadRecommendations(userId, strategy); }, [userId, strategy, loadRecommendations]);
+
+  const searchProducts = useCallback(async (q: string) => {
+    setBusy(true);
+    try { const d = await get(`/products?q=${encodeURIComponent(q)}&limit=40`); setResults(d.items || []); }
+    catch { setError('Product search failed. Check that the API is reachable.'); }
+    finally { setBusy(false); }
+  }, [get]);
+
+  useEffect(() => { if (section === 'catalog') searchProducts(query); }, [section, query, searchProducts]);
+
+  const showToast = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 2400); };
+  const addToBasket = (product: Product) => {
+    setBasket(current => current.some(p => p.product_id === product.product_id) ? current : [...current, product]);
+    showToast(`${product.product_name} added to basket`);
+  };
+  const removeFromBasket = (id: number) => setBasket(current => current.filter(p => p.product_id !== id));
+  const sendFeedback = async (product: Product, action: 'like'|'dislike') => {
+    try {
+      await fetch(`${API}/feedback`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ user_id: userId ? Number(userId) : null, product_id: product.product_id, action }) });
+      showToast('Feedback saved');
+    } catch { showToast('Feedback could not be saved'); }
+  };
+  const getBasketRecommendations = async () => {
+    setBusy(true);
+    try { const r = await fetch(`${API}/recommendations/basket`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({product_ids:basket.map(p=>p.product_id),strategy:'hybrid',limit:10}) }); if (!r.ok) throw new Error(); const d=await r.json(); setBasketRecs(d.items||[]); }
+    catch { setError('Basket recommendations could not be generated.'); }
+    finally { setBusy(false); }
+  };
+
+  const activeTitle = ({overview:'Overview', personalized:'For you', basket:'Smart basket', catalog:'Product catalogue', models:'Model evaluation'} as Record<Section,string>)[section];
+  const selectedMetric = models.find(m => m.model === overview?.selected_model);
+  const maxDept = Math.max(1, ...Object.values(overview?.department_purchase_counts || {}));
+
+  return <main className="app-shell">
+    <aside className="sidebar">
+      <div className="brand"><div className="brand-mark"><Leaf size={21}/></div><div><b>grocer<span>IQ</span></b><small>GROCERY INTELLIGENCE</small></div></div>
+      <div className="workspace-label">WORKSPACE</div>
+      <nav>
+        <button className={section==='overview'?'active':''} onClick={()=>setSection('overview')}><Home size={17}/>Overview</button>
+        <button className={section==='personalized'?'active':''} onClick={()=>setSection('personalized')}><Sparkles size={17}/>For you</button>
+        <button className={section==='basket'?'active':''} onClick={()=>setSection('basket')}><ShoppingCart size={17}/>Smart basket <em>{basket.length}</em></button>
+        <button className={section==='catalog'?'active':''} onClick={()=>setSection('catalog')}><Store size={17}/>Product catalogue</button>
+      </nav>
+      <div className="workspace-label second">INTELLIGENCE</div>
+      <nav><button className={section==='models'?'active':''} onClick={()=>setSection('models')}><FlaskConical size={17}/>Model evaluation</button></nav>
+      <div className="sidebar-bottom">
+        <div className="data-status"><span className="pulse-dot"/><div><b>{error ? "API connection issue" : "Model services online"}</b><small>{error ? "Check backend URL" : "Backend API connection"}</small></div></div>
+        <div className="profile"><div className="avatar">GI</div><div><b>GrocerIQ workspace</b><small>Research environment</small></div><ChevronDown size={15}/></div>
+      </div>
+    </aside>
+
+    <section className="main-panel">
+      <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <b>{activeTitle}</b></div><div className="topbar-right"><span className="date-label"><Activity size={14}/> ML recommendation engine</span><div className="user-avatar">G</div></div></header>
+      <div className="content-wrap">
+        <div className="page-heading"><div><div className="eyebrow">GROCERY RECOMMENDATION PLATFORM</div><h1>{activeTitle}<span>.</span></h1><p>Purchase intelligence built from historical grocery baskets.</p></div>
+          {section === 'personalized' && <div className="selector-wrap"><label>Customer profile</label><select value={userId} onChange={e=>setUserId(e.target.value)}><option value="">Select customer</option>{users.map(u=><option key={u.user_id} value={u.user_id}>Customer #{u.user_id} · {u.observed_products} products</option>)}</select></div>}
+        </div>
+
+        {error && <div className="alert"><CircleHelp size={17}/>{error}<button onClick={()=>setError('')}><X size={15}/></button></div>}
+        {section === 'overview' && <>
+          <div className="hero-panel"><div className="hero-copy"><div className="hero-chip"><span className="pulse-dot"/> LIVE RECOMMENDATION WORKSPACE</div><h2>Make every basket<br/><i>more intelligent.</i></h2><p>Explore customer behaviour, discover product relationships and evaluate recommendation strategies trained on real grocery transactions.</p><button className="hero-button" onClick={()=>setSection('personalized')}>Explore recommendations <span>↗</span></button></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit-center"><ShoppingBag size={42}/></div><div className="orbit-bubble bubble-a">🥑</div><div className="orbit-bubble bubble-b">🥦</div><div className="orbit-bubble bubble-c">🍓</div><div className="orbit-bubble bubble-d">🥛</div><div className="orbit-tag"><Sparkles size={13}/> PERSONALIZED</div></div></div>
+          <div className="section-row"><div><h2>Dataset overview</h2><p>Coverage of the uploaded Instacart transaction subset</p></div><span className="source-pill"><Database size={13}/> Instacart · CSV data</span></div>
+          <div className="metrics-grid">
+            <MetricCard labelText="Observed customers" value={moneyless(overview?.customers_in_observed_prior)} note="With at least one prior purchase" icon={Users}/>
+            <MetricCard labelText="Product catalogue" value={moneyless(overview?.products)} note="Unique grocery products" icon={Package}/>
+            <MetricCard labelText="Prior purchase lines" value={moneyless(overview?.prior_purchase_lines)} note="Observed historical item records" icon={ShoppingBag}/>
+            <MetricCard labelText="Evaluation customers" value={moneyless(overview?.evaluation_users)} note="Held-out next-basket sample" icon={FlaskConical}/>
+          </div>
+          <div className="two-col-grid">
+            <div className="panel-card"><div className="card-heading"><div><h3>Selected recommendation model</h3><p>Highest observed NDCG@10 in this evaluation</p></div><span className="model-tag"><Check size={13}/> SELECTED</span></div>
+              <div className="model-highlight"><div className="model-symbol"><Sparkles size={22}/></div><div><small>BEST PERFORMING MODEL</small><h2>{label(overview?.selected_model || '—')}</h2><span>Item-item collaborative filtering</span></div></div>
+              <div className="model-stats"><div><small>NDCG@10</small><b>{selectedMetric ? selectedMetric['ndcg@10'].toFixed(5) : '—'}</b></div><div><small>Recall@10</small><b>{selectedMetric ? selectedMetric['recall@10'].toFixed(5) : '—'}</b></div><div><small>Hit rate@10</small><b>{selectedMetric ? selectedMetric['hit_rate@10'].toFixed(3) : '—'}</b></div></div><div className="pipeline-time"><Clock size={13}/> End-to-end training pipeline: {pipelineTrainingSeconds == null ? '—' : `${pipelineTrainingSeconds.toFixed(1)}s`}</div>
+              <button className="text-link" onClick={()=>setSection('models')}>View full model comparison <span>→</span></button>
+            </div>
+            <div className="panel-card"><div className="card-heading"><div><h3>Purchase mix by department</h3><p>Observed prior purchase lines</p></div><BarChart3 size={18} className="muted-icon"/></div>
+              <div className="department-bars">{Object.entries(overview?.department_purchase_counts || {}).sort((a,b)=>b[1]-a[1]).slice(0,7).map(([name,value])=><div className="bar-row" key={name}><div><span>{name}</span><b>{moneyless(value)}</b></div><div className="bar-track"><div style={{width:`${value/maxDept*100}%`}}/></div></div>)}</div>
+            </div>
+          </div>
+          <div className="section-row spaced"><div><h2>Popular in the observed data</h2><p>Frequently purchased products — not live sales or inventory</p></div><button className="subtle-button" onClick={()=>setSection('catalog')}>Browse catalogue <span>→</span></button></div>
+          <div className="product-grid">{popular.slice(0,4).map(p=><ProductCard key={p.product_id} product={p} onAdd={addToBasket} onFeedback={sendFeedback} compact/>)}</div>
+          {overview && <div className="coverage-note"><div className="note-icon"><CircleHelp size={18}/></div><div><b>Dataset coverage note</b><p>The uploaded prior CSV covers {overview.prior_order_coverage_pct}% of prior orders listed in orders.csv. Personalized results and evaluation are therefore conditional on observed history, not complete customer purchase histories.</p></div></div>}
+        </>}
+
+        {section === 'personalized' && <>
+          <div className="recommend-controls"><div><h2>Recommendations based on purchase behaviour</h2><p>Choose a real customer ID represented in the uploaded prior transactions.</p></div><select value={strategy} onChange={e=>setStrategy(e.target.value)}><option value="collaborative_filtering">Collaborative filtering</option><option value="hybrid">Hybrid ranking</option><option value="association_rules">Association rules</option><option value="content_based">Content-based</option><option value="popularity">Popularity baseline</option></select></div>
+          <div className="info-strip"><Sparkles size={17}/><div><b>Personalized for customer {userId || '—'}</b><span>Products already present in the observed history are excluded from recommendations.</span></div><button onClick={()=>loadRecommendations()}>Refresh <ArrowUpRight size={14}/></button></div>
+          {busy ? <div className="loading-state"><Loader2 className="spin"/>Loading recommendations…</div> : <div className="product-grid">{recommendations.map(p=><ProductCard key={p.product_id} product={p} onAdd={addToBasket} onFeedback={sendFeedback}/>)}</div>}
+        </>}
+
+        {section === 'basket' && <>
+          <div className="basket-layout"><div className="panel-card basket-card"><div className="card-heading"><div><h3>Your virtual grocery basket</h3><p>Build a basket to discover complementary items</p></div><span className="basket-count">{basket.length} ITEMS</span></div>
+              {basket.length === 0 ? <div className="empty-state"><div className="empty-icon"><ShoppingCart size={26}/></div><h3>Your basket is empty</h3><p>Search the catalogue and add products to unlock basket-based recommendations.</p><button className="primary-button" onClick={()=>setSection('catalog')}>Explore products</button></div> : <><div className="basket-items">{basket.map(p=><div className="basket-item" key={p.product_id}><div className="mini-product-icon"><Package size={17}/></div><div className="basket-product"><b>{p.product_name}</b><small>{p.aisle} · {p.department}</small></div><button className="icon-button" onClick={()=>removeFromBasket(p.product_id)}><X size={16}/></button></div>)}</div><button className="primary-button full" onClick={getBasketRecommendations} disabled={busy}><Sparkles size={16}/> Find complementary groceries</button></>}
+            </div><div className="panel-card basket-summary"><h3>Basket intelligence</h3><p>Recommendations use observed historical co-purchase patterns.</p><div className="summary-line"><span>Selected products</span><b>{basket.length}</b></div><div className="summary-line"><span>Recommendation engine</span><b>Hybrid</b></div><div className="summary-line"><span>Historical signal</span><b>Association + CF</b></div><div className="basket-disclaimer">No product prices, live stock levels or checkout transactions are represented.</div></div></div>
+          {basketRecs.length > 0 && <><div className="section-row spaced"><div><h2>Recommended for this basket</h2><p>Products frequently connected to the items you selected</p></div></div><div className="product-grid">{basketRecs.map(p=><ProductCard key={p.product_id} product={p} onAdd={addToBasket} onFeedback={sendFeedback}/>)}</div></>}
+        </>}
+
+        {section === 'catalog' && <>
+          <div className="catalog-toolbar"><div className="search-box"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search products, aisles or departments…"/><kbd>⌕</kbd></div><span>{results.length} results shown</span></div>
+          {busy ? <div className="loading-state"><Loader2 className="spin"/>Searching catalogue…</div> : <div className="product-grid">{results.map(p=><ProductCard key={p.product_id} product={p} onAdd={addToBasket} onFeedback={sendFeedback}/>)}</div>}
+        </>}
+
+        {section === 'models' && <>
+          <div className="evaluation-banner"><div className="evaluation-icon"><FlaskConical size={25}/></div><div><span>OFFLINE NEXT-BASKET EVALUATION</span><h2>Five recommendation strategies. One honest comparison.</h2><p>All models use the same eligible customer sample and the same held-out target baskets.</p></div></div>
+          <div className="section-row"><div><h2>Model performance</h2><p>Metrics from {moneyless(overview?.evaluation_users)} eligible customers · K = 10</p></div><span className="source-pill">Primary metric: NDCG@10</span></div>
+          <div className="table-wrap"><table><thead><tr><th>MODEL</th><th>PRECISION@10</th><th>RECALL@10</th><th>HIT RATE@10</th><th>NDCG@10</th><th>CATALOG COVERAGE</th><th>DEPT. DIVERSITY</th><th>EVALUATION S</th><th>INFERENCE MS / USER</th><th>STATUS</th></tr></thead><tbody>{models.map(m=><tr key={m.model} className={m.selected?'chosen-row':''}><td><b>{label(m.model)}</b>{m.model==='collaborative_filtering' && <small>Item-item co-customer similarity</small>}</td><td>{m['precision@10'].toFixed(4)}</td><td>{m['recall@10'].toFixed(4)}</td><td>{m['hit_rate@10'].toFixed(4)}</td><td className="strong-cell">{m['ndcg@10'].toFixed(5)}</td><td>{(m.catalog_coverage*100).toFixed(2)}%</td><td>{(m.avg_department_diversity*100).toFixed(1)}%</td><td>{(m.evaluation_seconds ?? 0).toFixed(3)}</td><td>{(m.avg_inference_ms_per_user ?? 0).toFixed(3)}</td><td>{m.selected?<span className="selected-pill"><Check size={12}/> Selected</span>:<span className="muted-status">Evaluated</span>}</td></tr>)}</tbody></table></div>
+          <div className="two-col-grid model-bottom"><div className="panel-card"><h3>NDCG@10 comparison</h3><p>Higher values indicate better-ranked relevant products.</p><div className="rank-bars">{models.map(m=><div className="rank-row" key={m.model}><div><span>{label(m.model)}</span><b>{m['ndcg@10'].toFixed(5)}</b></div><div className="rank-track"><div className={m.selected?'winner-bar':''} style={{width:`${m['ndcg@10'] / Math.max(...models.map(x=>x['ndcg@10']),0.00001)*100}%`}}/></div></div>)}</div></div>
+            <div className="panel-card"><h3>Evaluation methodology</h3><p>How the offline comparison was run</p><div className="method-list"><div><Check size={15}/><span>Model fit uses observed prior transactions only.</span></div><div><Check size={15}/><span>The supplied train basket is treated as the next-basket target.</span></div><div><Check size={15}/><span>Only customers with observed prior history are included.</span></div><div><Check size={15}/><span>Precision, recall, hit rate and NDCG are computed at K = 10.</span></div></div></div></div>
+          <div className="coverage-note warning"><div className="note-icon"><CircleHelp size={18}/></div><div><b>Interpret results with care</b><p>{overview?.evaluation_limitations}</p></div></div>
+        </>}
+        <footer className="footer"><span>GrocerIQ · Machine Learning Research Project</span><span>Real transaction data · No fabricated prices or ratings</span></footer>
+      </div>
+    </section>
+    {toast && <div className="toast"><Check size={15}/>{toast}</div>}
+    <button className="floating-basket" onClick={()=>setSection('basket')}><ShoppingCart size={18}/><span>{basket.length}</span></button>
+  </main>;
+}
