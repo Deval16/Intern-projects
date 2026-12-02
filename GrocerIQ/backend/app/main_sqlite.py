@@ -75,16 +75,17 @@ class FeedbackRequest(BaseModel):
     action:Literal["like","dislike","add_to_basket","remove_from_basket","purchase_intent"]
 
 def get_product(pid:int,con=None):
-    own=con is None; con=con or db()
-    try:
-        row=con.execute("""SELECT product_id,product_name,aisle_id,aisle,department_id,department,purchase_count
-                           FROM products WHERE product_id=?""",(int(pid),)).fetchone()
-        if not row:return None
-        return {"product_id":int(row[0]),"product_name":row[1],"aisle_id":int(row[2] or 0),
-                "aisle":row[3] or "unknown aisle","department_id":int(row[4] or 0),
-                "department":row[5] or "unknown department","purchase_count":int(row[6] or 0)}
-    finally:
-        if own:con.close()
+    # Use the connection supplied by callers when present. Otherwise, open
+    # and close a connection through the db() context manager.
+    if con is None:
+        with db() as connection:
+            return get_product(pid, connection)
+    row=con.execute("""SELECT product_id,product_name,aisle_id,aisle,department_id,department,purchase_count
+                       FROM products WHERE product_id=?""",(int(pid),)).fetchone()
+    if not row:return None
+    return {"product_id":int(row[0]),"product_name":row[1],"aisle_id":int(row[2] or 0),
+            "aisle":row[3] or "unknown aisle","department_id":int(row[4] or 0),
+            "department":row[5] or "unknown department","purchase_count":int(row[6] or 0)}
 
 def payload(items):
     result=[]
